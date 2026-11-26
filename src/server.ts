@@ -13,8 +13,14 @@ async function main() {
   }
   await seedFirstOwnerIfConfigured(app.log);
   await seedDefaultProductCategories(app.log);
+  // WordPress can be unavailable while a deployment starts. Retry the
+  // idempotent seed so a transient host issue does not need another deploy.
+  const categorySeedRetry = setInterval(() => {
+    void seedDefaultProductCategories(app.log);
+  }, 5 * 60_000);
+  categorySeedRetry.unref();
   const stopWorker=startDeliveryWorker(error=>app.log.error({err:error},"Delivery worker failed"));
-  app.addHook("onClose",async()=>stopWorker());
+  app.addHook("onClose",async()=>{clearInterval(categorySeedRetry);stopWorker();});
   await app.listen({ port: config.PORT, host: config.HOST });
   app.log.info(`ICE UNDERWATER API listening on ${config.HOST}:${config.PORT}`);
 }
