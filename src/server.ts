@@ -3,6 +3,7 @@ import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { ensureLiveSchema } from "./db/ensureSchema.js";
 import { seedFirstOwnerIfConfigured } from "./services/seedOwner.js";
+import { seedDefaultProductCategories } from "./services/productService.js";
 
 async function main() {
   const repaired = await ensureLiveSchema();
@@ -11,6 +12,7 @@ async function main() {
     app.log.warn({ repaired }, "Repaired and verified schema on the runtime database before starting workers");
   }
   await seedFirstOwnerIfConfigured(app.log);
+  await seedDefaultProductCategories(app.log);
   const stopWorker=startDeliveryWorker(error=>app.log.error({err:error},"Delivery worker failed"));
   app.addHook("onClose",async()=>stopWorker());
   await app.listen({ port: config.PORT, host: config.HOST });

@@ -167,3 +167,30 @@ export async function pingWooCommerce(): Promise<boolean> {
 export async function createWcCategory(name: string): Promise<{id:number;name:string}> {
   return httpJson(wcUrl("/products/categories"),{method:"POST",headers:{Authorization:wcAuthHeader()},body:{name},retries:0});
 }
+
+/**
+ * Creates only missing WooCommerce categories. This is deliberately idempotent
+ * so it is safe to run when the API starts or after a deployment retry.
+ */
+export async function ensureWcCategories(names: readonly string[]): Promise<string[]> {
+  const existing = await listWcCategories();
+  const known = new Set(existing.map((category) => category.name.trim().toLowerCase()));
+  const created: string[] = [];
+
+  for (const candidate of names) {
+    const name = candidate.trim();
+    if (!name || known.has(name.toLowerCase())) continue;
+    try {
+      const category = await createWcCategory(name);
+      known.add(category.name.trim().toLowerCase());
+      created.push(category.name);
+    } catch (error) {
+      // A parallel API start can create the same category first. Re-read once
+      // so that harmless WooCommerce "already exists" responses stay safe.
+      if (!/already exists/i.test((error as Error).message)) throw error;
+      known.add(name.toLowerCase());
+    }
+  }
+
+  return created;
+}

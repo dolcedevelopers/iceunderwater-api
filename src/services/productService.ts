@@ -19,9 +19,25 @@ import {
 } from "../repositories/productRepo.js";
 import { findSupplierById } from "../repositories/supplierRepo.js";
 import { createWcProduct, deleteWcProduct, listWcCategories, createWcCategory, updateWcProduct } from "../clients/woocommerce.js";
+import { ensureWcCategories } from "../clients/woocommerce.js";
 import { uploadImageBuffer } from "./mediaService.js";
 import { execute, query } from "../db/pool.js";
 import type { RowDataPacket } from "mysql2";
+import type { FastifyBaseLogger } from "fastify";
+
+const DEFAULT_PRODUCT_CATEGORIES = ["Fitness Meals", "Supplements"] as const;
+
+/** Seed the app's curated catalogue categories without modifying existing ones. */
+export async function seedDefaultProductCategories(log: FastifyBaseLogger): Promise<void> {
+  try {
+    const created = await ensureWcCategories(DEFAULT_PRODUCT_CATEGORIES);
+    if (created.length) log.info({ categories: created }, "Seeded product categories");
+  } catch (error) {
+    // The catalogue remains usable if WordPress/WooCommerce is temporarily
+    // unavailable; a later restart will safely retry the seed.
+    log.warn({ err: error }, "Could not seed product categories; will retry on next startup");
+  }
+}
 
 function mapProduct(row: {
   id: number;
