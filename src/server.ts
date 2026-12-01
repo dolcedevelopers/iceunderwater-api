@@ -6,11 +6,8 @@ import { seedFirstOwnerIfConfigured } from "./services/seedOwner.js";
 import { seedDefaultProductCategories } from "./services/productService.js";
 
 async function main() {
-  const repaired = await ensureLiveSchema();
+  await ensureLiveSchema();
   const app = await buildApp();
-  if (repaired.length) {
-    app.log.warn({ repaired }, "Repaired and verified schema on the runtime database before starting workers");
-  }
   await seedFirstOwnerIfConfigured(app.log);
   await seedDefaultProductCategories(app.log);
   // WordPress can be unavailable while a deployment starts. Retry the
@@ -19,10 +16,10 @@ async function main() {
     void seedDefaultProductCategories(app.log);
   }, 5 * 60_000);
   categorySeedRetry.unref();
-  const stopWorker=startDeliveryWorker(error=>app.log.error({err:error},"Delivery worker failed"));
+  // The worker retries its own transient failures; avoid emitting routine logs.
+  const stopWorker = startDeliveryWorker(() => undefined);
   app.addHook("onClose",async()=>{clearInterval(categorySeedRetry);stopWorker();});
   await app.listen({ port: config.PORT, host: config.HOST });
-  app.log.info(`ICE UNDERWATER API listening on ${config.HOST}:${config.PORT}`);
 }
 
 main().catch((error) => {

@@ -30,10 +30,9 @@ export async function buildApp() {
   const app = Fastify({
     // Render (and most hosts) terminate TLS upstream — needed for correct client IPs.
     trustProxy: true,
-    logger: {
-      level: config.LOG_LEVEL,
-      redact: ["req.headers.authorization", "body.password", "body.currentPassword", "body.newPassword", "body.passwordConfirm", "body.refreshToken", "body.token"],
-    },
+    // Routine HTTP/request logging is intentionally disabled for the handover build.
+    // Errors are still returned safely by the registered error handler.
+    logger: false,
     requestIdHeader: "x-request-id",
     bodyLimit: 8_388_608,
   });

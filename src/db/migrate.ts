@@ -50,20 +50,14 @@ async function applyFileMigrations(conn: mysql.Connection): Promise<void> {
       }
     }
     await conn.execute("INSERT IGNORE INTO iuw_schema_migrations (id) VALUES (?)", [id]);
-    console.log(`Applied ${id}`);
   }
 }
 
-async function migrateUrl(url: string, label: string): Promise<void> {
+async function migrateUrl(url: string): Promise<void> {
   const conn = await mysql.createConnection(parseDatabaseUrl(url, config.DATABASE_SSL));
   try {
     await applyFileMigrations(conn);
-    const repaired = await ensureLiveSchemaOnConnection(conn);
-    if (repaired.length) {
-      console.log(`Repaired missing schema on ${label}: ${repaired.join(", ")}`);
-    } else {
-      console.log(`Schema already complete on ${label}.`);
-    }
+    await ensureLiveSchemaOnConnection(conn);
   } finally {
     await conn.end();
   }
@@ -85,29 +79,23 @@ async function main() {
         "SELECT id FROM iuw_schema_migrations ORDER BY id DESC LIMIT 1",
       );
       const latest = rows[0]?.id;
-      if (!latest) {
-        console.log("No migrations to revert.");
-        return;
-      }
+      if (!latest) return;
       const downFile = path.join(migrationsDir, `${latest}.down.sql`);
       const sql = await readFile(downFile, "utf8");
       for (const statement of splitStatements(sql)) {
         await conn.query(statement);
       }
       await conn.execute("DELETE FROM iuw_schema_migrations WHERE id = ?", [latest]);
-      console.log(`Reverted ${latest}`);
     } finally {
       await conn.end();
     }
     return;
   }
 
-  await migrateUrl(migrateUrlValue, "migrate database");
+  await migrateUrl(migrateUrlValue);
   if (config.DATABASE_MIGRATE_URL && databaseKey(config.DATABASE_MIGRATE_URL) !== databaseKey(config.DATABASE_URL)) {
-    console.warn("DATABASE_MIGRATE_URL is not the app database; applying schema to DATABASE_URL as well.");
-    await migrateUrl(config.DATABASE_URL, "app database");
+    await migrateUrl(config.DATABASE_URL);
   }
-  console.log("Migrations complete.");
 }
 
 /**
